@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Saisie des heures 2027</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#eef1ef;color:#1d2b22}
+header{position:sticky;top:0;z-index:5;background:#2f6b3f;color:#fff;padding:10px 14px}
+header h1{margin:0;font-size:18px}
+#status{font-size:13px;min-height:18px;opacity:.95}
+.wrap{max-width:720px;margin:0 auto;padding:0 10px 110px}
+.card{background:#fff;border-radius:12px;padding:12px;margin-top:12px}
+.card label{font-size:13px;color:#51604f;display:block;margin-bottom:4px}
+nav{display:flex;gap:8px;margin-top:10px}
+nav button,nav select{font-size:17px;padding:10px;border-radius:10px;border:1px solid #b7c4bb;background:#fff}
+nav select{flex:1}
+#sum{background:#fff;border-radius:12px;padding:12px;margin-top:12px;font-size:15px}
+#sum .l{display:flex;flex-wrap:wrap;gap:4px 18px}
+#sum b{font-size:18px}
+#sum small{display:block;margin-top:6px;color:#51604f}
+.week{margin-top:16px}
+.wh{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;background:#d9e7dd;border-radius:10px;padding:8px 12px;font-weight:600;font-size:14px}
+.day{background:#fff;border-radius:12px;padding:10px;margin:8px 0;border-left:6px solid transparent}
+.day.we{background:#f0f0f0}
+.day.hol{background:#fde0e0;border-left-color:#d33}
+.dt{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:600}
+.badge{background:#d33;color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.grid label{font-size:12px;color:#51604f;display:block}
+input,select.abs,textarea{width:100%;font-size:16px;padding:8px;border:1px solid #b7c4bb;border-radius:8px;background:#fff;font-family:inherit}
+input[readonly]{background:#f0f0f0}
+.abs{margin-bottom:8px}
+.tot{margin-top:8px;text-align:right;font-weight:600}
+#rappel{background:#fff3cd;border:1px solid #f0c36d;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #cfd8d2;padding:10px;text-align:center}
+#bar button{font-size:17px;font-weight:600;padding:12px 18px;border:0;border-radius:12px;background:#2f6b3f;color:#fff;width:100%;max-width:700px}
+.btn2{font-size:15px;padding:10px 14px;border-radius:10px;border:1px solid #2f6b3f;background:#fff;color:#2f6b3f;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1 id="who">Mes heures 2027</h1><div id="status"></div></header>
+<div class="wrap">
+  <div id="rappel" hidden>📅 C'est la période d'envoi : remplissez toutes vos heures du mois, puis cliquez sur « Envoyer » en bas de page avant le 2.</div>
+  <div class="card">
+    <label for="name">Nom du salarié</label>
+    <input id="name" autocomplete="off" placeholder="Prénom Nom">
+    <nav><button id="prev" aria-label="Mois précédent">‹</button><select id="msel"></select><button id="next" aria-label="Mois suivant">›</button></nav>
+  </div>
+  <div id="sum"></div>
+  <div id="list"></div>
+  <div class="card" id="fallback" hidden>
+    <b>Si votre messagerie ne s'est pas ouverte</b>, copiez ce message et envoyez-le à <span id="dest"></span> :
+    <textarea id="msgtxt" rows="9" readonly style="margin-top:8px"></textarea>
+    <button class="btn2" id="btnCopy">Copier le message</button>
+  </div>
+</div>
+<div id="bar"><button id="btnSend">📧 Envoyer mes heures par mail</button></div>
+<script>
+/* ===== Bloc commun (identique dans recap.html) ===== */
+const YEAR=2027,DAY=864e5,MAIL_DEST='ferme.genlis@orange.fr';
+const SOC=['SCEA de Genlis','SARL G lavage','SARL MV lavage','EARL Ternynck','Evolis Biogaz','Heures communes fermes'];
+const ABS=[['','Aucune absence'],['CP','Congés payés'],['MAL','Maladie'],['AT','Accident du travail'],['SS','Sans solde'],['FOR','Formation'],['AUT','Autre absence']];
+const MOIS=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const JOURS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+const d2s=t=>new Date(t).toISOString().slice(0,10);
+const mondayOf=t=>{const wd=(new Date(t).getUTCDay()+6)%7;return t-wd*DAY};
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return Date.UTC(y,mo-1,da)}
+const HOL=(()=>{const e=easter(YEAR),o={};
+  [[Date.UTC(YEAR,0,1),"Jour de l'An"],[e+DAY,'Lundi de Pâques'],[Date.UTC(YEAR,4,1),'Fête du Travail'],[Date.UTC(YEAR,4,8),'Victoire 1945'],[e+39*DAY,'Ascension'],[e+50*DAY,'Lundi de Pentecôte'],[Date.UTC(YEAR,6,14),'Fête nationale'],[Date.UTC(YEAR,7,15),'Assomption'],[Date.UTC(YEAR,10,1),'Toussaint'],[Date.UTC(YEAR,10,11),'Armistice 1918'],[Date.UTC(YEAR,11,25),'Noël']]
+  .forEach(([t,n])=>o[d2s(t)]=n);return o})();
+const num=s=>{const x=parseFloat(String(s).replace(',','.'));return isFinite(x)&&x>0?x:0};
+const rnd=x=>Math.round(x*100)/100;
+const fmt=x=>rnd(x).toLocaleString('fr-FR',{maximumFractionDigits:2});
+const hsOf=w=>({h25:rnd(Math.min(Math.max(w-35,0),8)),h50:rnd(Math.max(w-43,0))});
+const normName=s=>String(s||'').trim().replace(/\s+/g,' ');
+const keyName=s=>normName(s).toLowerCase();
+const pad=n=>String(n).padStart(2,'0');
+function encodeRecord(name,m,days){
+  const parts=[];
+  Object.keys(days).sort().forEach(d=>{
+    if(d.slice(5,7)!==pad(m))return;
+    const x=days[d],h=x.h.map(v=>rnd(num(v)));
+    if(!h.reduce((s,v)=>s+v,0)&&!x.a)return;
+    parts.push(parseInt(d.slice(8),10)+':'+(x.a||'')+':'+h.join('-'));
+  });
+  return '<<GE2027;'+normName(name).replace(/;/g,'').replace(/ /g,'_')+';'+m+(parts.length?';'+parts.join(';'):'')+'>>';
+}
+function parseRecords(text){
+  text=String(text).replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  const out=[],re=/<<\s*GE2027([\s\S]*?)>>/g;let mt;
+  while((mt=re.exec(text))){
+    const f=mt[1].replace(/\s+/g,'').split(';').slice(1);
+    const name=normName((f[0]||'').replace(/_/g,' ')),m=parseInt(f[1],10);
+    if(!name||!(m>=1&&m<=12))continue;
+    const days={};let bad=0;
+    f.slice(2).forEach(p=>{
+      const q=p.split(':'),j=parseInt(q[0],10),h=(q[2]||'').split('-').map(num);
+      if(!(j>=1&&j<=31)||h.length!==6){bad++;return}
+      days[YEAR+'-'+pad(m)+'-'+pad(j)]={a:q[1]||'',h:h};
+    });
+    out.push({name,m,days,bad});
+  }
+  return out;
+}
+/* ===== Fin du bloc commun ===== */
+
+const $=id=>document.getElementById(id);
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+const qs=new URLSearchParams(location.search);
+const now=new Date();
+let name=normName(qs.get('n')||lsGet('ge2027:name')||'');
+let month=parseInt(qs.get('m'),10);
+if(!(month>=1&&month<=12)){month=1;if(now.getFullYear()===YEAR){month=now.getMonth()+1;if(now.getDate()<=2&&month>1)month--}}
+let days={};
+const emptyDay=()=>({a:'',h:['','','','','','']});
+const storeKey=()=>'ge2027:data:'+keyName(name)+':'+month;
+const dayTotal=d=>days[d]?days[d].h.reduce((s,x)=>s+num(x),0):0;
+function setStatus(t){$('status').textContent=t}
+function loadDays(){try{days=JSON.parse(lsGet(storeKey())||'{}')}catch(e){days={}}}
+function persist(){if(name)lsSet(storeKey(),JSON.stringify(days));setStatus(name?'Enregistré sur cet appareil ✓ (pensez à cliquer sur Envoyer)':'Indiquez votre nom')}
+
+function monthDates(){const r=[],last=Date.UTC(YEAR,month,0);for(let t=Date.UTC(YEAR,month-1,1);t<=last;t+=DAY)r.push(t);return r}
+function weekHead(mon){
+  const last=Date.UTC(YEAR,month,0),first=Date.UTC(YEAR,month-1,1);let w=0,a=null,b=null;
+  for(let k=0;k<7;k++){const t=mon+k*DAY;if(t<first||t>last)continue;if(a===null)a=t;b=t;w+=dayTotal(d2s(t))}
+  const da=new Date(a),db=new Date(b);
+  return '<span>Du '+da.getUTCDate()+' au '+db.getUTCDate()+' '+MOIS[month-1].toLowerCase()+'</span><span>'+fmt(w)+' h</span>';
+}
+function render(){
+  $('who').textContent=name?name+' – heures '+YEAR:'Mes heures '+YEAR;
+  const first=Date.UTC(YEAR,month-1,1),last=Date.UTC(YEAR,month,0);let html='';
+  for(let mon=mondayOf(first);mon<=last;mon+=7*DAY){
+    html+='<div class="week"><div class="wh" id="w'+mon+'">'+weekHead(mon)+'</div>';
+    for(let k=0;k<7;k++){
+      const t=mon+k*DAY;if(t<first||t>last)continue;
+      const d=d2s(t),dt=new Date(t),wd=dt.getUTCDay(),dd=days[d]||emptyDay(),hol=HOL[d];
+      html+='<div class="day'+(hol?' hol':'')+((wd===0||wd===6)?' we':'')+'"><div class="dt"><span>'+JOURS[wd]+' '+dt.getUTCDate()+' '+MOIS[month-1].toLowerCase()+'</span>'+(hol?'<span class="badge">Férié : '+hol+'</span>':'')+'</div>'
+        +'<select class="abs" data-d="'+d+'">'+ABS.map(a=>'<option value="'+a[0]+'"'+(dd.a===a[0]?' selected':'')+'>'+a[1]+'</option>').join('')+'</select>'
+        +'<div class="grid">'+SOC.map((s,i)=>'<div><label>'+s+'</label><input inputmode="decimal" autocomplete="off" data-d="'+d+'" data-k="'+i+'" value="'+(num(dd.h[i])?dd.h[i]:'')+'"></div>').join('')+'</div>'
+        +'<div class="tot">Total du jour : <span id="t'+d+'">'+fmt(dayTotal(d))+'</span> h</div></div>';
+    }
+    html+='</div>';
+  }
+  $('list').innerHTML=html;summary();
+}
+function summary(){
+  let tot=0,absj=0;const soc=[0,0,0,0,0,0];
+  monthDates().forEach(t=>{const d=d2s(t),x=days[d];if(!x)return;x.h.forEach((v,i)=>{soc[i]+=num(v)});tot+=dayTotal(d);if(x.a)absj++});
+  $('sum').innerHTML='<div class="l"><div>'+MOIS[month-1]+' : <b>'+fmt(tot)+' h</b></div><div>Jours d\'absence : <b>'+absj+'</b></div></div>'
+    +'<small>'+SOC.map((s,i)=>s+' : '+fmt(soc[i])+' h').join(' · ')+'</small>';
+}
+function refresh(d){
+  $('t'+d).textContent=fmt(dayTotal(d));
+  const mon=mondayOf(Date.parse(d+'T00:00:00Z')),w=$('w'+mon);if(w)w.innerHTML=weekHead(mon);
+  summary();
+}
+$('list').addEventListener('input',ev=>{
+  const el=ev.target,d=el.dataset.d;if(!d)return;
+  if(!days[d])days[d]=emptyDay();
+  if(el.dataset.k!==undefined)days[d].h[+el.dataset.k]=el.value;else days[d].a=el.value;
+  persist();refresh(d);
+});
+
+function goMonth(m){month=m;$('msel').value=m;$('prev').disabled=m<=1;$('next').disabled=m>=12;loadDays();render();persist()}
+$('msel').innerHTML=MOIS.map((n,i)=>'<option value="'+(i+1)+'">'+n+' '+YEAR+'</option>').join('');
+$('msel').onchange=e=>goMonth(+e.target.value);
+$('prev').onclick=()=>goMonth(month-1);
+$('next').onclick=()=>goMonth(month+1);
+$('name').value=name;
+if(qs.get('n'))$('name').readOnly=true;
+$('name').addEventListener('input',e=>{name=normName(e.target.value);lsSet('ge2027:name',name);loadDays();render();persist()});
+
+const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+if(now.getDate()<=2||now.getDate()>=Math.min(30,dim))$('rappel').hidden=false;
+
+function buildMessage(){
+  let tot=0,absj={};const soc=[0,0,0,0,0,0];
+  monthDates().forEach(t=>{const d=d2s(t),x=days[d];if(!x)return;x.h.forEach((v,i)=>{soc[i]+=num(v)});tot+=dayTotal(d);if(x.a)absj[x.a]=(absj[x.a]||0)+1});
+  const ab=Object.keys(absj).map(k=>k+' : '+absj[k]+' j').join(', ')||'aucune';
+  return {
+    subject:'Heures '+name+' - '+MOIS[month-1]+' '+YEAR,
+    body:'Bonjour,\n\nVoici mes heures de '+MOIS[month-1]+' '+YEAR+' ('+name+').\n\nTotal du mois : '+fmt(tot)+' h\n'
+      +SOC.map((s,i)=>'- '+s+' : '+fmt(soc[i])+' h').join('\n')+'\nAbsences : '+ab+'\n\n'
+      +'Ne pas modifier la ligne ci-dessous (lue automatiquement) :\n'+encodeRecord(name,month,days)+'\n'
+  };
+}
+$('dest').textContent=MAIL_DEST;
+$('btnSend').onclick=()=>{
+  if(!name){alert('Indiquez d\'abord votre nom.');$('name').focus();return}
+  const has=monthDates().some(t=>dayTotal(d2s(t))>0||(days[d2s(t)]&&days[d2s(t)].a));
+  if(!has&&!confirm('Aucune heure saisie pour ce mois. Envoyer quand même ?'))return;
+  const m=buildMessage();
+  $('msgtxt').value='Objet : '+m.subject+'\n\n'+m.body;
+  $('fallback').hidden=false;
+  location.href='mailto:'+MAIL_DEST+'?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body).replace(/%0A/g,'%0D%0A');
+};
+$('btnCopy').onclick=async()=>{
+  const t=$('msgtxt');t.select();
+  try{await navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}
+  $('btnCopy').textContent='Copié ✓';
+};
+goMonth(month);
+</script>
+</body>
+</html>

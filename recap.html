@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Récap heures 2027 - Groupement d'employeurs</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#eef1ef;color:#1d2b22}
+header{background:#2f6b3f;color:#fff;padding:12px 16px}
+header h1{margin:0;font-size:20px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 12px 60px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.tabs button{font-size:15px;padding:9px 14px;border-radius:10px;border:1px solid #b7c4bb;background:#fff;cursor:pointer}
+.tabs button.on{background:#2f6b3f;color:#fff;border-color:#2f6b3f}
+section{display:none}
+section.on{display:block}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:14px;overflow-x:auto}
+h2{font-size:17px;margin:0 0 10px}
+table{border-collapse:collapse;font-size:14px;min-width:100%}
+th,td{border:1px solid #d3dcd6;padding:6px 8px;text-align:right;white-space:nowrap}
+th{background:#d9e7dd}
+td:first-child,th:first-child{text-align:left}
+tr.tot td{font-weight:700;background:#fff2cc}
+textarea,input,select{font-size:15px;padding:8px;border:1px solid #b7c4bb;border-radius:8px;font-family:inherit}
+textarea{width:100%}
+button.b{font-size:15px;padding:9px 14px;border-radius:10px;border:0;background:#2f6b3f;color:#fff;cursor:pointer;margin:8px 8px 0 0}
+button.b2{font-size:14px;padding:7px 12px;border-radius:10px;border:1px solid #2f6b3f;background:#fff;color:#2f6b3f;cursor:pointer;margin:8px 8px 0 0}
+.ok{color:#1a7f37;font-weight:600}.warn{color:#b45309}
+.mut{color:#51604f;font-size:13px}
+.linkrow{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.linkrow input{flex:1;min-width:220px}
+</style>
+</head>
+<body>
+<header><h1>Récap des heures 2027 – Groupement d'employeurs</h1></header>
+<div class="wrap">
+<div class="tabs">
+  <button data-v="imp" class="on">1. Importer les mails reçus</button>
+  <button data-v="mois">Récap du mois</button>
+  <button data-v="an">Récap de l'année</button>
+  <button data-v="sem">Détail par semaine</button>
+  <button data-v="liens">Liens à envoyer</button>
+</div>
+
+<section id="v-imp" class="on">
+  <div class="card">
+    <h2>Coller les mails reçus</h2>
+    <p class="mut">Copiez le texte du mail de chaque salarié (ou plusieurs mails à la suite) et collez-le ci-dessous. L'outil repère automatiquement la ligne de données. Si un salarié renvoie un mois, le nouvel envoi remplace l'ancien.</p>
+    <textarea id="paste" rows="8" placeholder="Collez ici le texte des mails…"></textarea>
+    <button class="b" id="btnImp">Importer</button><span id="impmsg"></span>
+  </div>
+  <div class="card">
+    <h2>Relevés reçus</h2>
+    <div id="recus"></div>
+  </div>
+  <div class="card">
+    <h2>Sauvegarde</h2>
+    <p class="mut">Les données sont conservées dans ce navigateur. Faites régulièrement une sauvegarde, à ranger dans votre dossier OneDrive « Groupement d'employeurs 2027 ».</p>
+    <button class="b2" id="btnBackup">Télécharger la sauvegarde</button>
+    <label class="b2" style="display:inline-block">Restaurer une sauvegarde<input type="file" id="fileRestore" accept=".json" hidden></label>
+  </div>
+</section>
+
+<section id="v-mois">
+  <div class="card"><h2>Récap du mois <select id="msel"></select></h2><div id="tmois"></div></div>
+</section>
+
+<section id="v-an">
+  <div class="card"><h2>Heures par salarié et par mois</h2><div id="tan1"></div></div>
+  <div class="card"><h2>Heures par salarié et par société</h2><div id="tan2"></div></div>
+  <div class="card"><h2>Jours d'absence par type</h2><div id="tan3"></div></div>
+</section>
+
+<section id="v-sem">
+  <div class="card"><h2>Détail par semaine (lundi au dimanche)</h2>
+  <p class="mut">Les heures supplémentaires sont calculées par semaine : 25 % de 36 h à 43 h, 50 % au-delà de 43 h. Une semaine à cheval sur deux mois est rattachée au mois où elle se termine. Si le relevé d'un mois voisin n'est pas encore importé, ses jours comptent pour 0 h.</p>
+  <div id="tsem"></div></div>
+</section>
+
+<section id="v-liens">
+  <div class="card">
+    <h2>Salariés</h2>
+    <p class="mut">Modifiez les noms ci-dessous. Les 4 dernières lignes sont pour les saisonniers : écrivez leur nom pour générer leur lien.</p>
+    <div id="emps"></div>
+  </div>
+  <div class="card">
+    <h2>Liens à envoyer</h2>
+    <div class="linkrow"><label>Adresse de la page de saisie :</label><input id="base" placeholder="https://votre-nom.github.io/heures/saisie.html"></div>
+    <div class="linkrow"><label>Mois :</label><select id="lmsel"></select></div>
+    <div id="links"></div>
+  </div>
+</section>
+</div>
+
+<script>
+/* ===== Bloc commun (identique dans saisie.html) ===== */
+const YEAR=2027,DAY=864e5,MAIL_DEST='ferme.genlis@orange.fr';
+const SOC=['SCEA de Genlis','SARL G lavage','SARL MV lavage','EARL Ternynck','Evolis Biogaz','Heures communes fermes'];
+const ABS=[['','Aucune absence'],['CP','Congés payés'],['MAL','Maladie'],['AT','Accident du travail'],['SS','Sans solde'],['FOR','Formation'],['AUT','Autre absence']];
+const MOIS=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const JOURS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+const d2s=t=>new Date(t).toISOString().slice(0,10);
+const mondayOf=t=>{const wd=(new Date(t).getUTCDay()+6)%7;return t-wd*DAY};
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return Date.UTC(y,mo-1,da)}
+const HOL=(()=>{const e=easter(YEAR),o={};
+  [[Date.UTC(YEAR,0,1),"Jour de l'An"],[e+DAY,'Lundi de Pâques'],[Date.UTC(YEAR,4,1),'Fête du Travail'],[Date.UTC(YEAR,4,8),'Victoire 1945'],[e+39*DAY,'Ascension'],[e+50*DAY,'Lundi de Pentecôte'],[Date.UTC(YEAR,6,14),'Fête nationale'],[Date.UTC(YEAR,7,15),'Assomption'],[Date.UTC(YEAR,10,1),'Toussaint'],[Date.UTC(YEAR,10,11),'Armistice 1918'],[Date.UTC(YEAR,11,25),'Noël']]
+  .forEach(([t,n])=>o[d2s(t)]=n);return o})();
+const num=s=>{const x=parseFloat(String(s).replace(',','.'));return isFinite(x)&&x>0?x:0};
+const rnd=x=>Math.round(x*100)/100;
+const fmt=x=>rnd(x).toLocaleString('fr-FR',{maximumFractionDigits:2});
+const hsOf=w=>({h25:rnd(Math.min(Math.max(w-35,0),8)),h50:rnd(Math.max(w-43,0))});
+const normName=s=>String(s||'').trim().replace(/\s+/g,' ');
+const keyName=s=>normName(s).toLowerCase();
+const pad=n=>String(n).padStart(2,'0');
+function encodeRecord(name,m,days){
+  const parts=[];
+  Object.keys(days).sort().forEach(d=>{
+    if(d.slice(5,7)!==pad(m))return;
+    const x=days[d],h=x.h.map(v=>rnd(num(v)));
+    if(!h.reduce((s,v)=>s+v,0)&&!x.a)return;
+    parts.push(parseInt(d.slice(8),10)+':'+(x.a||'')+':'+h.join('-'));
+  });
+  return '<<GE2027;'+normName(name).replace(/;/g,'').replace(/ /g,'_')+';'+m+(parts.length?';'+parts.join(';'):'')+'>>';
+}
+function parseRecords(text){
+  text=String(text).replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  const out=[],re=/<<\s*GE2027([\s\S]*?)>>/g;let mt;
+  while((mt=re.exec(text))){
+    const f=mt[1].replace(/\s+/g,'').split(';').slice(1);
+    const name=normName((f[0]||'').replace(/_/g,' ')),m=parseInt(f[1],10);
+    if(!name||!(m>=1&&m<=12))continue;
+    const days={};let bad=0;
+    f.slice(2).forEach(p=>{
+      const q=p.split(':'),j=parseInt(q[0],10),h=(q[2]||'').split('-').map(num);
+      if(!(j>=1&&j<=31)||h.length!==6){bad++;return}
+      days[YEAR+'-'+pad(m)+'-'+pad(j)]={a:q[1]||'',h:h};
+    });
+    out.push({name,m,days,bad});
+  }
+  return out;
+}
+/* ===== Fin du bloc commun ===== */
+
+const $=id=>document.getElementById(id);
+const LS='ge2027:recap';
+const DEFAULT_EMPS=['Aurélien Lecomte','Côme Ternynck','Jean-Marie Delanchy','','','',''];
+let store={records:{},employees:DEFAULT_EMPS.slice(),base:''};
+try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s)store=Object.assign(store,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(store))}catch(e){}};
+
+function names(){
+  const list=store.employees.map(normName).filter(Boolean),seen=new Set(list.map(keyName));
+  Object.values(store.records).forEach(r=>{if(!seen.has(keyName(r.name))){seen.add(keyName(r.name));list.push(r.name)}});
+  return list;
+}
+function empDays(name){
+  const k=keyName(name),out={};
+  Object.values(store.records).forEach(r=>{if(keyName(r.name)===k)Object.assign(out,r.days)});
+  return out;
+}
+const hasRecord=(name,m)=>store.records[keyName(name)+'|'+m];
+const sum=a=>a.reduce((s,x)=>s+x,0);
+
+function stats(name){
+  const days=empDays(name),st={m:[],abs:{},weeks:[]};
+  for(let i=0;i<12;i++)st.m.push({h:[0,0,0,0,0,0],tot:0,absj:0,hs25:0,hs50:0});
+  Object.keys(days).forEach(d=>{
+    const x=days[d],mi=parseInt(d.slice(5,7),10)-1;
+    x.h.forEach((v,k)=>{st.m[mi].h[k]+=v});st.m[mi].tot+=sum(x.h);
+    if(x.a){st.m[mi].absj++;st.abs[x.a]=(st.abs[x.a]||0)+1}
+  });
+  const endYear=Date.UTC(YEAR,11,31);
+  for(let mon=Date.UTC(YEAR-1,11,28);mon<=endYear;mon+=7*DAY){
+    let w=0;for(let k=0;k<7;k++){const x=days[d2s(mon+k*DAY)];if(x)w+=sum(x.h)}
+    const mi=new Date(Math.min(mon+6*DAY,endYear)).getUTCMonth(),o=hsOf(w);
+    st.m[mi].hs25+=o.h25;st.m[mi].hs50+=o.h50;
+    if(w>0)st.weeks.push([name,d2s(mon),d2s(mon+6*DAY),MOIS[mi],rnd(w),o.h25,o.h50]);
+  }
+  return st;
+}
+
+/* ----- Tableaux et exports ----- */
+const exportsCsv={};
+function csvText(rows){return rows.map(r=>r.map(c=>typeof c==='number'?String(c).replace('.',','):'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n')}
+function download(file,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+text],{type}));a.download=file;a.click()}
+function table(el,id,header,rows,totalRow){
+  const all=totalRow?rows.concat([totalRow]):rows;
+  let h='<table><tr>'+header.map(x=>'<th>'+x+'</th>').join('')+'</tr>';
+  all.forEach((r,i)=>{h+='<tr'+(totalRow&&i===all.length-1?' class="tot"':'')+'>'+r.map(c=>'<td>'+(typeof c==='number'?fmt(c):c)+'</td>').join('')+'</tr>'});
+  h+='</table><button class="b2" data-csv="'+id+'">Exporter pour Excel (CSV)</button>';
+  $(el).innerHTML=h;exportsCsv[id]=[header].concat(all);
+}
+document.addEventListener('click',e=>{const id=e.target.dataset&&e.target.dataset.csv;if(id)download('heures-2027-'+id+'.csv',csvText(exportsCsv[id]),'text/csv;charset=utf-8')});
+function totals(rows){const t=['TOTAL'];for(let c=1;c<rows[0].length;c++)t.push(rnd(rows.reduce((s,r)=>s+(typeof r[c]==='number'?r[c]:0),0)));return t}
+
+/* ----- Vues ----- */
+function viewImp(){
+  const ns=names();
+  let h='<table><tr><th>Salarié</th>'+MOIS.map(m=>'<th>'+m.slice(0,4)+'.</th>').join('')+'</tr>';
+  ns.forEach(n=>{
+    const st=stats(n);
+    h+='<tr><td>'+n+'</td>'+MOIS.map((m,i)=>{const r=hasRecord(n,i+1);return '<td>'+(r?'<span class="ok" title="Reçu le '+new Date(r.at).toLocaleDateString('fr-FR')+'">✓ '+fmt(st.m[i].tot)+'</span>':'<span class="mut">–</span>')+'</td>'}).join('')+'</tr>';
+  });
+  $('recus').innerHTML=ns.length?h+'</table><p class="mut">✓ = relevé reçu (avec le total d\'heures du mois). « – » = pas encore reçu.</p>':'<p class="mut">Aucun relevé pour le moment.</p>';
+}
+function viewMois(){
+  const mi=+$('msel').value-1,rows=[];
+  names().forEach(n=>{const st=stats(n),m=st.m[mi];rows.push([n,rnd(m.tot)].concat(m.h.map(rnd),[rnd(m.hs25),rnd(m.hs50),m.absj,hasRecord(n,mi+1)?'reçu':'<span class="warn">non reçu</span>']))});
+  const head=['Salarié','Total heures'].concat(SOC,['HS 25 %','HS 50 %','Jours d\'absence','Relevé']);
+  const t=rows.length?totals(rows):null;if(t)t[t.length-1]='';
+  table('tmois','mois-'+pad(mi+1),head,rows,t);
+}
+function viewAn(){
+  const ns=names(),S=ns.map(n=>stats(n));
+  let r1=ns.map((n,i)=>[n].concat(S[i].m.map(m=>rnd(m.tot)),[rnd(sum(S[i].m.map(m=>m.tot))),rnd(sum(S[i].m.map(m=>m.hs25))),rnd(sum(S[i].m.map(m=>m.hs50)))]));
+  table('tan1','annee-par-mois',['Salarié'].concat(MOIS,['Total année','HS 25 %','HS 50 %']),r1,r1.length?totals(r1):null);
+  let r2=ns.map((n,i)=>{const b=SOC.map((s,k)=>rnd(sum(S[i].m.map(m=>m.h[k]))));return [n].concat(b,[rnd(sum(b))])});
+  table('tan2','annee-par-societe',['Salarié'].concat(SOC,['Total']),r2,r2.length?totals(r2):null);
+  let r3=ns.map((n,i)=>[n].concat(ABS.slice(1).map(a=>S[i].abs[a[0]]||0)));
+  table('tan3','annee-absences',['Salarié'].concat(ABS.slice(1).map(a=>a[1])),r3,r3.length?totals(r3):null);
+}
+function viewSem(){
+  let rows=[];names().forEach(n=>{rows=rows.concat(stats(n).weeks)});
+  table('tsem','semaines',['Salarié','Semaine du (lundi)','au (dimanche)','Mois de rattachement','Heures','HS 25 %','HS 50 %'],rows,null);
+}
+function viewLiens(){
+  $('emps').innerHTML=store.employees.map((n,i)=>'<div class="linkrow"><span class="mut" style="width:90px">'+(i<3?'Permanent':'Saisonnier')+'</span><input data-e="'+i+'" value="'+n.replace(/"/g,'&quot;')+'" placeholder="Nom du saisonnier"></div>').join('');
+  $('base').value=store.base||(location.protocol.startsWith('http')?location.href.replace(/[^\/]*([?#].*)?$/,'saisie.html'):'');
+  renderLinks();
+}
+function renderLinks(){
+  const m=+$('lmsel').value,base=$('base').value.trim();
+  let h='';
+  store.employees.map(normName).filter(Boolean).forEach(n=>{
+    const link=base?base+'?n='+encodeURIComponent(n)+'&m='+m:'(renseignez l\'adresse de la page de saisie)';
+    const msg='Bonjour '+n.split(' ')[0]+',\n\nVoici ton lien pour saisir tes heures de '+MOIS[m-1]+' '+YEAR+' :\n'+link+'\n\nRemplis tes heures du mois puis clique sur « Envoyer mes heures par mail » avant le 2. Ne transmets ce lien à personne.\n\nMerci,\nMaxime';
+    h+='<div class="card" style="background:#f7faf8;margin:8px 0"><b>'+n+'</b><div class="linkrow"><input readonly value="'+link.replace(/"/g,'&quot;')+'"><button class="b2" data-copy="'+encodeURIComponent(link)+'">Copier le lien</button><button class="b2" data-copy="'+encodeURIComponent(msg)+'">Copier le message complet</button></div></div>';
+  });
+  $('links').innerHTML=h||'<p class="mut">Ajoutez des noms ci-dessus.</p>';
+}
+document.addEventListener('click',async e=>{
+  const c=e.target.dataset&&e.target.dataset.copy;if(!c)return;
+  const t=decodeURIComponent(c);
+  try{await navigator.clipboard.writeText(t)}catch(x){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
+  e.target.textContent='Copié ✓';setTimeout(()=>{e.target.textContent=e.target.dataset.copy.length>200||t.indexOf('Bonjour')===0?'Copier le message complet':'Copier le lien'},1500);
+});
+$('emps').addEventListener('input',e=>{const i=e.target.dataset.e;if(i===undefined)return;store.employees[+i]=e.target.value;save();renderLinks()});
+$('base').addEventListener('input',()=>{store.base=$('base').value.trim();save();renderLinks()});
+$('lmsel').addEventListener('change',renderLinks);
+
+/* ----- Import / sauvegarde ----- */
+$('btnImp').onclick=()=>{
+  const recs=parseRecords($('paste').value);
+  if(!recs.length){$('impmsg').innerHTML='<span class="warn">Aucune donnée trouvée dans ce texte.</span>';return}
+  recs.forEach(r=>{store.records[keyName(r.name)+'|'+r.m]={name:r.name,m:r.m,days:r.days,at:Date.now()}});
+  save();$('paste').value='';
+  $('impmsg').innerHTML='<span class="ok">'+recs.length+' relevé(s) importé(s) : '+recs.map(r=>r.name+' ('+MOIS[r.m-1]+')').join(', ')+'</span>'+recs.filter(r=>r.bad).map(r=>'<br><span class="warn">Attention : '+r.bad+' jour(s) illisible(s) pour '+r.name+' ('+MOIS[r.m-1]+'). Vérifiez le mail ou demandez un nouvel envoi.</span>').join('');
+  viewImp();
+};
+$('btnBackup').onclick=()=>download('sauvegarde-heures-2027.json',JSON.stringify(store),'application/json');
+$('fileRestore').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{try{const s=JSON.parse(String(rd.result).replace(/^﻿/,''));if(!s.records)throw 0;store=Object.assign({records:{},employees:DEFAULT_EMPS.slice(),base:''},s);save();viewImp();alert('Sauvegarde restaurée.')}catch(x){alert('Fichier non valide.')}};
+  rd.readAsText(f);
+};
+
+/* ----- Navigation ----- */
+function show(v){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  ({imp:viewImp,mois:viewMois,an:viewAn,sem:viewSem,liens:viewLiens})[v]();
+}
+document.querySelector('.tabs').addEventListener('click',e=>{if(e.target.dataset.v)show(e.target.dataset.v)});
+const opts=MOIS.map((n,i)=>'<option value="'+(i+1)+'">'+n+' '+YEAR+'</option>').join('');
+$('msel').innerHTML=opts;$('lmsel').innerHTML=opts;
+const nowD=new Date();let m0=nowD.getFullYear()===YEAR?nowD.getMonth()+1:1;
+$('msel').value=m0;$('lmsel').value=m0;
+$('msel').onchange=viewMois;
+viewImp();
+</script>
+</body>
+</html>
