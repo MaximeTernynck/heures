@@ -46,7 +46,13 @@ button.b2{font-size:14px;padding:7px 12px;border-radius:10px;border:1px solid #2
 
 <section id="v-imp" class="on">
   <div class="card">
-    <h2>Coller les mails reçus</h2>
+    <h2>Importer les fichiers Excel reçus</h2>
+    <p class="mut">Enregistrez les pièces jointes reçues des salariés, puis sélectionnez-les ici (plusieurs à la fois possible). Un salarié qui renvoie un mois remplace son ancien envoi.</p>
+    <label class="b" style="display:inline-block">Choisir les fichiers Excel…<input type="file" id="fileXlsx" accept=".xlsx" multiple hidden></label>
+    <div id="xlsxmsg"></div>
+  </div>
+  <div class="card">
+    <h2>Ou coller le texte de mails reçus</h2>
     <p class="mut">Copiez le texte du mail de chaque salarié (ou plusieurs mails à la suite) et collez-le ci-dessous. L'outil repère automatiquement la ligne de données. Si un salarié renvoie un mois, le nouvel envoi remplace l'ancien.</p>
     <textarea id="paste" rows="8" placeholder="Collez ici le texte des mails…"></textarea>
     <button class="b" id="btnImp">Importer</button><span id="impmsg"></span>
@@ -258,6 +264,36 @@ $('btnImp').onclick=()=>{
   save();$('paste').value='';
   $('impmsg').innerHTML='<span class="ok">'+recs.length+' relevé(s) importé(s) : '+recs.map(r=>r.name+' ('+MOIS[r.m-1]+')').join(', ')+'</span>'+recs.filter(r=>r.bad).map(r=>'<br><span class="warn">Attention : '+r.bad+' jour(s) illisible(s) pour '+r.name+' ('+MOIS[r.m-1]+'). Vérifiez le mail ou demandez un nouvel envoi.</span>').join('');
   viewImp();
+};
+async function xlsxText(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);
+  let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('zip');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true),out='';
+  for(let i=0;i<n;i++){
+    const method=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lho=dv.getUint32(p+42,true);
+    const nm=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    if(!/\.xml$/.test(nm)||!/sheet|shared/i.test(nm))continue;
+    const start=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true),data=u8.slice(start,start+cs);
+    const raw=method===0?data.buffer:await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    out+=new TextDecoder().decode(raw)+'\n';
+  }
+  return out;
+}
+function storeRecs(recs){
+  recs.forEach(r=>{store.records[keyName(r.name)+'|'+r.m]={name:r.name,m:r.m,days:r.days,at:Date.now()}});save();
+}
+$('fileXlsx').onchange=async e=>{
+  const files=[...e.target.files],msgs=[];
+  for(const f of files){
+    try{
+      const recs=parseRecords(await xlsxText(await f.arrayBuffer()));
+      if(!recs.length)throw new Error('vide');
+      storeRecs(recs);
+      msgs.push('<span class="ok">✓ '+f.name+' : '+recs.map(r=>r.name+' ('+MOIS[r.m-1]+')').join(', ')+'</span>'+recs.filter(r=>r.bad).map(r=>' <span class="warn">'+r.bad+' jour(s) illisible(s)</span>').join(''));
+    }catch(x){msgs.push('<span class="warn">✗ '+f.name+' : fichier non reconnu (il doit venir de la page de saisie).</span>')}
+  }
+  $('xlsxmsg').innerHTML=msgs.join('<br>');e.target.value='';viewImp();
 };
 $('btnBackup').onclick=()=>download('sauvegarde-heures-2027.json',JSON.stringify(store),'application/json');
 $('fileRestore').onchange=e=>{

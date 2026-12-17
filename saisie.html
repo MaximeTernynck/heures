@@ -11,7 +11,7 @@ body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;bac
 header{position:sticky;top:0;z-index:5;background:#2f6b3f;color:#fff;padding:10px 14px}
 header h1{margin:0;font-size:18px}
 #status{font-size:13px;min-height:18px;opacity:.95}
-.wrap{max-width:720px;margin:0 auto;padding:0 10px 110px}
+.wrap{max-width:720px;margin:0 auto;padding:0 10px 170px}
 .card{background:#fff;border-radius:12px;padding:12px;margin-top:12px}
 .card label{font-size:13px;color:#51604f;display:block;margin-bottom:4px}
 nav{display:flex;gap:8px;margin-top:10px}
@@ -35,8 +35,9 @@ input[readonly]{background:#f0f0f0}
 .abs{margin-bottom:8px}
 .tot{margin-top:8px;text-align:right;font-weight:600}
 #rappel{background:#fff3cd;border:1px solid #f0c36d;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}
-#bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #cfd8d2;padding:10px;text-align:center}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #cfd8d2;padding:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
 #bar button{font-size:17px;font-weight:600;padding:12px 18px;border:0;border-radius:12px;background:#2f6b3f;color:#fff;width:100%;max-width:700px}
+#bar button.alt{background:#fff;color:#2f6b3f;border:1px solid #2f6b3f;font-size:15px;padding:9px 18px;font-weight:500}
 .btn2{font-size:15px;padding:10px 14px;border-radius:10px;border:1px solid #2f6b3f;background:#fff;color:#2f6b3f;margin-top:8px}
 </style>
 </head>
@@ -51,13 +52,20 @@ input[readonly]{background:#f0f0f0}
   </div>
   <div id="sum"></div>
   <div id="list"></div>
+  <div class="card" id="xlsxbox" hidden>
+    <b>✅ Votre fichier Excel est prêt.</b>
+    <p id="xlsxname" style="margin:6px 0"></p>
+    <p style="margin:6px 0">Il a été enregistré sur votre appareil (dossier Téléchargements). <b>Envoyez-le maintenant en pièce jointe par mail à <span id="dest2"></span></b>, avec votre messagerie habituelle.</p>
+    <button class="btn2" id="btnShare" hidden>Partager / envoyer le fichier</button>
+    <button class="btn2" id="btnAgain">Télécharger à nouveau</button>
+  </div>
   <div class="card" id="fallback" hidden>
     <b>Si votre messagerie ne s'est pas ouverte</b>, copiez ce message et envoyez-le à <span id="dest"></span> :
     <textarea id="msgtxt" rows="9" readonly style="margin-top:8px"></textarea>
     <button class="btn2" id="btnCopy">Copier le message</button>
   </div>
 </div>
-<div id="bar"><button id="btnSend">📧 Envoyer mes heures par mail</button></div>
+<div id="bar"><button id="btnXlsx">📊 Générer mon fichier Excel</button><button id="btnSend" class="alt">📧 Ou envoyer directement par mail</button></div>
 <script>
 /* ===== Bloc commun (identique dans recap.html) ===== */
 const YEAR=2027,DAY=864e5,MAIL_DEST='ferme.genlis@orange.fr';
@@ -188,7 +196,92 @@ function buildMessage(){
       +'Ne pas modifier la ligne ci-dessous (lue automatiquement) :\n'+encodeRecord(name,month,days)+'\n'
   };
 }
-$('dest').textContent=MAIL_DEST;
+$('dest').textContent=MAIL_DEST;$('dest2').textContent=MAIL_DEST;
+
+/* ===== Génération du fichier Excel (.xlsx) sans bibliothèque ===== */
+const CRC_T=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipBlob(files){
+  const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+  files.forEach(f=>{
+    const nm=enc.encode(f.name),data=enc.encode(f.text),crc=crc32(data),sz=data.length;
+    const lh=new Uint8Array(30+nm.length),dv=new DataView(lh.buffer);
+    dv.setUint32(0,0x04034b50,true);dv.setUint16(4,20,true);dv.setUint16(6,0x0800,true);dv.setUint16(12,0x21,true);
+    dv.setUint32(14,crc,true);dv.setUint32(18,sz,true);dv.setUint32(22,sz,true);dv.setUint16(26,nm.length,true);lh.set(nm,30);
+    chunks.push(lh,data);
+    const ch=new Uint8Array(46+nm.length),cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(14,0x21,true);
+    cv.setUint32(16,crc,true);cv.setUint32(20,sz,true);cv.setUint32(24,sz,true);cv.setUint16(28,nm.length,true);cv.setUint32(42,offset,true);ch.set(nm,46);
+    central.push(ch);offset+=lh.length+sz;
+  });
+  const cs=central.reduce((s,c)=>s+c.length,0),eo=new Uint8Array(22),ev=new DataView(eo.buffer);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,cs,true);ev.setUint32(16,offset,true);
+  return new Blob(chunks.concat(central,[eo]),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xesc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function sheetXml(rows){
+  const W=[16,22,18,15,15,15,15,15,22,10];
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>'
+    +W.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>';
+  rows.forEach((r,i)=>{
+    x+='<row r="'+(i+1)+'">';
+    r.forEach((c,j)=>{
+      if(!c)return;const ref=String.fromCharCode(65+j)+(i+1),s=c.s||0;
+      if(c.v===''||c.v==null){x+='<c r="'+ref+'" s="'+s+'"/>';return}
+      if(typeof c.v==='number')x+='<c r="'+ref+'" s="'+s+'"><v>'+c.v+'</v></c>';
+      else x+='<c r="'+ref+'" s="'+s+'" t="inlineStr"><is><t xml:space="preserve">'+xesc(c.v)+'</t></is></c>';
+    });
+    x+='</row>';
+  });
+  return x+'</sheetData></worksheet>';
+}
+const STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E7DD"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE0E0"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0F0F0"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+function buildXlsx(){
+  const rows=[[{v:'Heures de '+name+' - '+MOIS[month-1]+' '+YEAR,s:1}],[],
+    [{v:'Date',s:2},{v:'Jour férié',s:2},{v:'Absence',s:2}].concat(SOC.map(s=>({v:s,s:2})),[{v:'Total',s:2}])];
+  const tot=[0,0,0,0,0,0];let all=0;
+  monthDates().forEach(t=>{
+    const d=d2s(t),dt=new Date(t),wd=dt.getUTCDay(),x=days[d]||emptyDay(),hol=HOL[d];
+    const st=hol?3:(wd===0||wd===6)?4:0,h=x.h.map(num),dtot=rnd(h.reduce((s,v)=>s+v,0));
+    h.forEach((v,i)=>{tot[i]+=v});all+=dtot;
+    const ab=(ABS.find(a=>a[0]===x.a)||['',''])[1];
+    rows.push([{v:JOURS[wd]+' '+pad(dt.getUTCDate())+'/'+pad(month)+'/'+YEAR,s:st},{v:hol||'',s:st},{v:x.a?ab:'',s:st}]
+      .concat(h.map(v=>({v:v?rnd(v):'',s:st})),[{v:dtot||'',s:st}]));
+  });
+  rows.push([{v:'TOTAL DU MOIS',s:5},{v:'',s:5},{v:'',s:5}].concat(tot.map(v=>({v:rnd(v),s:5})),[{v:rnd(all),s:5}]));
+  rows.push([]);
+  rows.push([{v:'Données lues automatiquement par le récap (ne pas modifier) :',s:1}]);
+  rows.push([{v:encodeRecord(name,month,days)}]);
+  const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const wb='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Heures" sheetId="1" r:id="rId1"/></sheets></workbook>';
+  const wbrels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  const blob=zipBlob([{name:'[Content_Types].xml',text:ct},{name:'_rels/.rels',text:rels},{name:'xl/workbook.xml',text:wb},{name:'xl/_rels/workbook.xml.rels',text:wbrels},{name:'xl/styles.xml',text:STYLES},{name:'xl/worksheets/sheet1.xml',text:sheetXml(rows)}]);
+  const fname='Heures '+name.replace(/[^\p{L}\p{N} -]/gu,'')+' '+MOIS[month-1]+' '+YEAR+'.xlsx';
+  return {blob,fname};
+}
+let lastXlsx=null;
+function saveXlsx(){
+  const a=document.createElement('a');a.href=URL.createObjectURL(lastXlsx.blob);a.download=lastXlsx.fname;
+  document.body.appendChild(a);a.click();a.remove();
+}
+$('btnXlsx').onclick=()=>{
+  if(!name){alert('Indiquez d\'abord votre nom.');$('name').focus();return}
+  const has=monthDates().some(t=>dayTotal(d2s(t))>0||(days[d2s(t)]&&days[d2s(t)].a));
+  if(!has&&!confirm('Aucune heure saisie pour ce mois. Générer quand même le fichier ?'))return;
+  lastXlsx=buildXlsx();saveXlsx();
+  $('xlsxname').textContent='Fichier : '+lastXlsx.fname;
+  $('xlsxbox').hidden=false;
+  try{
+    const file=new File([lastXlsx.blob],lastXlsx.fname,{type:lastXlsx.blob.type});
+    if(navigator.canShare&&navigator.canShare({files:[file]}))$('btnShare').hidden=false;
+  }catch(e){}
+  $('xlsxbox').scrollIntoView({behavior:'smooth',block:'center'});
+};
+$('btnAgain').onclick=()=>{if(lastXlsx)saveXlsx()};
+$('btnShare').onclick=async()=>{
+  try{await navigator.share({files:[new File([lastXlsx.blob],lastXlsx.fname,{type:lastXlsx.blob.type})],title:'Heures '+name+' - '+MOIS[month-1]+' '+YEAR,text:'Mes heures de '+MOIS[month-1]+' '+YEAR})}catch(e){}
+};
 $('btnSend').onclick=()=>{
   if(!name){alert('Indiquez d\'abord votre nom.');$('name').focus();return}
   const has=monthDates().some(t=>dayTotal(d2s(t))>0||(days[d2s(t)]&&days[d2s(t)].a));
